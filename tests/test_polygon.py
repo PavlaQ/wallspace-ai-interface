@@ -186,3 +186,23 @@ def test_row_extremes_hull_matches_full_point_hull_and_is_fast():
     assert len(pts) <= 2 * H
     assert set(map(tuple, np.round(fast, 3))) == set(map(tuple, np.round(full, 3)))
     assert dt < 0.05, dt
+
+
+def test_quad_stretches_a_wall_hidden_behind_furniture_down_to_the_floor():
+    """Only the strip above a bed is visible; the quad must still span floor to ceiling."""
+    from planes import Plane
+    W, H, f = 200, 150, 140.0
+    K = np.array([[f, 0, W / 2], [0, f, H / 2], [0, 0, 1.0]])
+    mask = np.zeros((H, W), bool)
+    mask[40:75, 50:150] = True                       # y = 75 px is eye level: world y in [-1.0, 0]
+    wall = Plane(1, np.array([0.0, 0.0, -1.0]), 4.0, mask, float(mask.mean()), 0.0)
+    floor = Plane(100, np.array([0.0, -1.0, 0.0]), 1.5, mask, 0.1, 0.0)      # y = +1.5 m
+    ceiling = Plane(101, np.array([0.0, 1.0, 0.0]), 1.1, mask, 0.1, 0.0)     # y = -1.1 m
+    poly = np.array([[50, 40], [150, 40], [150, 75], [50, 75]], float)
+    Hm = homography_plane_to_image(wall, K)
+    height = lambda q: float(np.ptp(rectify_points(q, Hm)[:, 1]))
+    assert abs(height(quad_for_plane(wall, poly, K)) - 1.0) < 0.02
+    assert abs(height(quad_for_plane(wall, poly, K, floor=floor, ceiling=ceiling)) - 2.6) < 0.02
+    # A floor fit 6 m below the wall top is not this room's floor: leave the wall alone.
+    far = Plane(100, np.array([0.0, -1.0, 0.0]), 5.0, mask, 0.1, 0.0)
+    assert abs(height(quad_for_plane(wall, poly, K, floor=far)) - 1.0) < 0.02

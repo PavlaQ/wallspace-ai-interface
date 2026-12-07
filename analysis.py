@@ -331,8 +331,18 @@ def analyze(img: Image.Image, segmenter: Segmenter, geometry: GeometryModel, *,
     out_planes = []
     quads: dict[int, np.ndarray] = {}
     kept = [p for p, _ in survivors]
+    # Stretch upright walls to the floor (and the flat ceiling): see `quad_for_plane`. Under
+    # a roof slope the wall ends at the slope, not at the flat ceiling further up, so there
+    # only the floor is used.
+    aux_kind = {id(p): classify_kind(p) for p in aux}
+    floor_pl = max((p for p in aux if aux_kind[id(p)] == "floor"), key=lambda p: p.area_ratio, default=None)
+    ceil_pl = max((p for p in aux if aux_kind[id(p)] == "ceiling"), key=lambda p: p.area_ratio, default=None)
+    if any(kinds[id(p)] == "slope" for p in kept):
+        ceil_pl = None
     for p, poly in survivors:
-        quad = quad_for_plane(p, poly, K)
+        wall_kind = kinds[id(p)] == "wall"
+        quad = quad_for_plane(p, poly, K, floor=floor_pl if wall_kind else None,
+                              ceiling=ceil_pl if wall_kind else None)
         # A vertex near the plane's vanishing line rectifies to an absurd (or non-
         # finite) pixel: emitting it would put a `null` inside a coordinate pair, which
         # the client cannot draw. Fall back to the mask's own bbox and disown the size.

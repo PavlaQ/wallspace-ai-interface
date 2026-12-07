@@ -327,15 +327,51 @@ def polygon_for_plane(plane: Plane, gray: np.ndarray, K: np.ndarray, *, eps_rati
     return poly
 
 
-def quad_for_plane(plane: Plane, polygon_px: np.ndarray, K: np.ndarray) -> np.ndarray:
+# An extension that makes the wall taller than this is a bad floor/ceiling fit, not a wall.
+MAX_WALL_HEIGHT_M = 4.0
+
+
+def _edge_v(plane_origin: np.ndarray, u: np.ndarray, v: np.ndarray, other: Plane | None, x_mid: float) -> float | None:
+    """v-coordinate (plane frame, metres) where `other` (floor/ceiling) cuts this wall.
+
+    None when `other` is missing or not roughly perpendicular to the wall's vertical axis
+    (a slope, a tilted fit): the cut would then be a slanted line, not a wall edge.
+    """
+    if other is None:
+        return None
+    n = other.normal.astype(np.float64)
+    nv, nu = float(n @ v), float(n @ u)
+    if abs(nv) < 0.8 or abs(nu) > 0.2:
+        return None
+    return float(-(n @ plane_origin + float(other.d) + nu * x_mid) / nv)
+
+
+def quad_for_plane(plane: Plane, polygon_px: np.ndarray, K: np.ndarray, *,
+                   floor: Plane | None = None, ceiling: Plane | None = None) -> np.ndarray:
     """Bounding rectangle of the polygon in plane coordinates, back-projected to pixels.
 
     Returned order is TL, TR, BR, BL in the plane frame (u = image-right, v =
     image-down), matching the global "top = closer to the ceiling" contract.
+
+    With `floor`/`ceiling` planes the rectangle is stretched down/up to where the wall
+    meets them: a wall behind a bed or a sofa is only visible above the furniture, and
+    the bounding box of that strip is neither the size the customer orders nor the scale
+    the pattern has on the real wall. It only ever grows (the mask may legitimately reach
+    past a noisy floor fit), and never past MAX_WALL_HEIGHT_M.
     """
     Hm = homography_plane_to_image(plane, K)
     pm = rectify_points(polygon_px, Hm)
     x0, y0 = pm.min(axis=0)
     x1, y1 = pm.max(axis=0)
+    if floor is not None or ceiling is not None:
+        origin, u, v = plane_basis(plane, K)
+        yf = _edge_v(origin, u, v, floor, (x0 + x1) / 2)
+        yc = _edge_v(origin, u, v, ceiling, (x0 + x1) / 2)
+        top = min(y0, yc) if yc is not None else y0
+        bottom = max(y1, yf) if yf is not None else y1
+        if bottom - top <= MAX_WALL_HEIGHT_M:
+            y0, y1 = top, bottom
+        elif yf is not None and yf > y1 and yf - y0 <= MAX_WALL_HEIGHT_M:
+            y1 = yf                          # the ceiling fit is the implausible one: floor only
     rect_m = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
     return _apply_h(Hm, rect_m)
