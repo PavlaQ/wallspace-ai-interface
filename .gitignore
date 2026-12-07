@@ -5,3 +5,5 @@ venv/
 *.onnx
 .env
 .idea/
+tests/fixtures/rooms/
+report/

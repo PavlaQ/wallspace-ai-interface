@@ -1,6 +1,16 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-onnxruntime==1.20.1
-pillow==11.1.0
-numpy==2.2.1
-python-multipart==0.0.20
+# Prod pins for the Dockerfile's python:3.11-slim image. Re-aligned in task A8 to
+# match the dev venv (requirements-dev.txt, Python 3.14) wherever a matching cp311
+# wheel exists on PyPI (verified with
+# `pip download <pkg>==<ver> --python-version 3.11 --only-binary=:all: --platform manylinux_2_28_x86_64 --no-deps`).
+#
+# numpy is the one exception: numpy>=2.5.0 dropped Python 3.11 wheels entirely
+# (cp312+ only), so it cannot match the dev venv's 2.5.3 here. Pinned instead to
+# 2.4.6, the newest 2.4.x with a cp311 manylinux wheel; onnxruntime 1.30.0 only
+# requires numpy>=1.21.6, and the code's numpy-2.x-only usage (no 2-D np.cross)
+# works the same on 2.4 and 2.5.
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+onnxruntime==1.30.0
+pillow==12.3.0
+numpy==2.4.6
+python-multipart==0.0.32

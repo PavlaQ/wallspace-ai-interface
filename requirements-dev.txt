@@ -1,0 +1,14 @@
+# Dev/test requirements, standalone (no `-r requirements.txt`): the dev venv here
+# runs on Python 3.14, prod targets the Dockerfile's python:3.11-slim image. The two
+# are aligned wherever a cp311 wheel exists — onnxruntime 1.30.0, pillow 12.3.0,
+# fastapi 0.141.1 — with numpy the sole exception: numpy >= 2.5.0 dropped cp311
+# wheels, so prod pins 2.4.6 against 2.5.3 here (see requirements.txt).
+# Every version below is pinned exactly to what `pip freeze` resolved in .venv.
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+onnxruntime==1.30.0
+pillow==12.3.0
+numpy==2.5.3
+python-multipart==0.0.32
+pytest==8.3.4
+httpx==0.28.1
